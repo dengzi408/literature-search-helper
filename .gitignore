@@ -1,0 +1,17 @@
+# Qoder Sites 生成的站点描述符（含项目/站点内部标识，属于本机发布状态，不进仓库）
+*.qoder.site
+
+# 发布用的静态副本，内容由根目录源文件复制而来
+dist/
+
+# 依赖与本地环境
+node_modules/
+.env
+.env.*
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

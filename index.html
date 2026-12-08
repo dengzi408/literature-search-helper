@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文献检索助手 · OpenAlex 论文检索</title>
+<meta name="description" content="输入中文、英文或缩写,先由大模型解析概念含义并给出该含义下的中英文检索词与推荐方向,再检索 OpenAlex 真实论文,查看标题、作者、年份、被引次数、摘要与原文链接。">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-inner">
+    <h1 class="wordmark">文献检索助手</h1>
+    <p class="tagline">基于 OpenAlex 学术索引,检索真实发表的论文</p>
+  </div>
+</header>
+
+<main>
+  <section class="search-panel" aria-labelledby="search-heading">
+    <h2 id="search-heading" class="visually-hidden">检索输入</h2>
+    <form id="input-form" autocomplete="off">
+      <div class="search-row">
+        <label class="visually-hidden" for="query">研究描述或关键词</label>
+        <input id="query" name="query" type="text"
+               placeholder="输入一句话或关键词,如「图神经网络用于脑疾病诊断」" maxlength="300">
+        <div class="action-row">
+          <button id="search-button" class="btn-primary" type="submit">
+            <span class="btn-label">开始检索</span>
+          </button>
+        </div>
+      </div>
+      <p id="query-hint" class="hint">中文、英文或缩写都行,点「开始检索」或回车即可。</p>
+    </form>
+
+    <div id="example-zone" class="example-zone">
+      <div id="example-row" class="example-row">
+        <span class="example-legend">试试这些:</span>
+        <div id="example-list" class="example-list" role="group" aria-label="示例检索词">
+          <button class="example-tag" type="button" data-example="transformer">transformer</button>
+          <button class="example-tag" type="button" data-example="图神经网络">图神经网络</button>
+          <button class="example-tag" type="button" data-example="大语言模型">大语言模型</button>
+          <button class="example-tag" type="button" data-example="量子计算">量子计算</button>
+        </div>
+      </div>
+      <button id="example-toggle" class="example-toggle" type="button" aria-expanded="false" hidden>示例</button>
+    </div>
+
+    <details id="quickstart" class="quickstart">
+      <summary class="quickstart-summary">3 步上手</summary>
+      <ol class="quickstart-steps">
+        <li>输入一个词或一句话,点「开始检索」。</li>
+        <li>看 AI 理解的含义和检索词,可换一个含义或点「调整」改检索词。</li>
+        <li>看论文列表、趋势和创新线索;收藏后生成阅读路线并复制引用。</li>
+      </ol>
+    </details>
+
+    <div class="option-rows">
+      <p class="option-row">
+        <label class="field-option" for="field-select"><span class="lbl-pre">研究</span>领域
+          <select id="field-select">
+            <option value="">不选</option>
+            <option value="计算机/人工智能">计算机 / 人工智能</option>
+            <option value="电气/电子">电气 / 电子</option>
+            <option value="机械/材料">机械 / 材料</option>
+            <option value="医学/生物">医学 / 生物</option>
+            <option value="其他">其他</option>
+          </select>
+        </label>
+        <button id="field-help" class="help-dot" type="button"
+                aria-expanded="false" aria-controls="field-hint" aria-label="研究领域的说明">?</button>
+      </p>
+
+      <p class="dual-row">
+        <label class="dual-option" for="dual-toggle">
+          <input id="dual-toggle" type="checkbox" checked>
+          <span><span class="lbl-pre">同时包含</span>中文文献</span>
+        </label>
+        <button id="dual-help" class="help-dot" type="button"
+                aria-expanded="false" aria-controls="dual-hint" aria-label="同时包含中文文献的说明">?</button>
+      </p>
+
+      <span id="field-hint" class="hint-pop" hidden>只用来区分「同一个词在说哪个学科」,不会拿学科去筛论文。</span>
+      <span id="dual-hint" class="hint-pop" hidden>开启后按选定含义下的中文检索词再检索一路,与英文路并行、按论文去重,分标签页展示;中文路不会使用你的原始输入。</span>
+    </div>
+
+    <div id="sense-box" class="sense-box" hidden>
+      <p id="sense-line" class="sense-line"></p>
+      <div id="sense-picker" class="sense-picker" hidden></div>
+    </div>
+
+    <div id="reparse-box" class="reparse-box" hidden>
+      <label class="visually-hidden" for="note-input">补充说明</label>
+      <input id="note-input" type="text"
+             placeholder="补充说明,如「我要的是电力系统里的变压器」" maxlength="120">
+      <button id="note-go" class="btn-secondary" type="button">重新解析并检索</button>
+      <button id="note-cancel" class="btn-ghost" type="button">取消</button>
+    </div>
+
+    <div id="query-summary" class="query-summary" hidden>
+      <p id="summary-line" class="summary-line"></p>
+      <button id="adjust-button" class="btn-ghost adjust-button" type="button"
+              aria-expanded="false" aria-controls="tag-zone">调整</button>
+    </div>
+
+    <div id="tag-zone" class="tag-zone" hidden>
+      <p class="tag-zone-head">
+        <span id="tag-title">英文检索词</span>
+        <span id="tag-tip" class="tag-tip">点击勾选或取消;勾选中的词就是英文路实际用的检索词</span>
+      </p>
+      <div id="tag-list" class="tag-list"></div>
+      <div id="en-more" class="more-group" hidden>
+        <button id="en-more-toggle" class="btn-ghost more-toggle" type="button" aria-expanded="false">更多补充词</button>
+        <div id="en-more-list" class="tag-list tag-list-more" hidden></div>
+      </div>
+      <div id="zh-zone" class="zh-zone" hidden>
+        <p class="zh-zone-head">
+          <span>中文检索词</span>
+          <span class="tag-tip">中文路只使用勾选中的词;一个都不勾就本次不检索中文路</span>
+        </p>
+        <div id="zh-tag-list" class="tag-list"></div>
+        <div id="zh-more" class="more-group" hidden>
+          <button id="zh-more-toggle" class="btn-ghost more-toggle" type="button" aria-expanded="false">更多补充词</button>
+          <div id="zh-more-list" class="tag-list tag-list-more" hidden></div>
+        </div>
+      </div>
+      <div id="chip-actions" class="chip-actions" role="group" aria-label="检索词批量选择">
+        <button id="core-button" class="btn-ghost chip-button" type="button">只用核心词</button>
+        <button id="all-button" class="btn-ghost chip-button" type="button">全选</button>
+        <button id="clear-button" class="btn-ghost chip-button" type="button">清空</button>
+        <button id="reparse-button" class="btn-ghost chip-button" type="button">重新解析</button>
+      </div>
+      <div class="add-row">
+        <label class="visually-hidden" for="manual-input">手动添加检索词</label>
+        <input id="manual-input" type="text" placeholder="手动补一个检索词,如 vision transformer" maxlength="160">
+        <button id="add-button" class="btn-ghost" type="button">添加</button>
+      </div>
+    </div>
+
+    <p id="related-zone" class="related-zone" hidden>
+      <span class="related-legend">你可能还想搜</span>
+      <span id="related-list" class="related-list"></span>
+    </p>
+
+
+    <div class="sort-bar" id="sort-bar" role="group" aria-label="结果排序方式">
+      <span class="sort-legend">排序</span>
+      <label class="sort-option"><input type="radio" name="sort" value="relevance" checked><span>检索相关度</span></label>
+      <label class="sort-option"><input type="radio" name="sort" value="ai"><span>AI 相关度</span></label>
+      <label class="sort-option"><input type="radio" name="sort" value="year"><span>发表年份</span></label>
+      <label class="sort-option"><input type="radio" name="sort" value="cited"><span>被引次数</span></label>
+      <button id="sort-help" class="help-dot" type="button"
+              aria-expanded="false" aria-controls="sort-hint" aria-label="排序的说明">?</button>
+      <span id="sort-hint" class="hint-pop" hidden>排序只作用于当前筛选,默认按「检索相关度」(OpenAlex 的检索匹配度)。「AI 相关度」按模型的语义相关判断排,只在你手动点选时排一次;AI 分析期间列表顺序始终保持你选定的排序,结果回来不重排。</span>
+    </div>
+  </section>
+
+  <section class="results-panel" aria-live="polite">
+    <div id="status-line" class="status-line"></div>
+    <p id="clue-viewing" class="clue-viewing" hidden></p>
+    <div id="tab-bar" class="tab-bar" role="tablist" aria-label="文献语种" hidden>
+      <button id="tab-en" class="tab" type="button" role="tab" aria-selected="true" aria-controls="results-panel">
+        <span class="tab-name">英文文献</span><span id="tab-en-count" class="tab-count"></span>
+      </button>
+      <button id="tab-zh" class="tab" type="button" role="tab" aria-selected="false" aria-controls="results-panel" tabindex="-1">
+        <span class="tab-name">中文文献</span><span id="tab-zh-count" class="tab-count"></span>
+      </button>
+    </div>
+    <div id="results-panel" role="tabpanel" aria-labelledby="tab-en">
+      <p id="route-info" class="route-info" hidden></p>
+      <div id="filter-bar" class="filter-bar" role="group" aria-label="按论文类型筛选" hidden>
+        <span class="filter-legend">筛选</span>
+        <button id="filter-all" class="filter-btn" type="button" aria-pressed="true">全部<span id="filter-all-count" class="filter-count"></span></button>
+        <button id="filter-intro" class="filter-btn" type="button" aria-pressed="false">入门综述<span id="filter-intro-count" class="filter-count"></span></button>
+        <button id="filter-classic" class="filter-btn" type="button" aria-pressed="false">经典高引<span id="filter-classic-count" class="filter-count"></span></button>
+        <button id="filter-fresh" class="filter-btn" type="button" aria-pressed="false">最新前沿<span id="filter-fresh-count" class="filter-count"></span></button>
+        <button id="filter-retracted" class="filter-btn" type="button" aria-pressed="false" hidden>已撤稿<span id="filter-retracted-count" class="filter-count"></span></button>
+        <span id="filter-tip" class="filter-tip"></span>
+      </div>
+      <div id="ai-bar" class="ai-bar" hidden>
+        <p id="ai-status" class="ai-status"></p>
+        <button id="ai-toggle" class="btn-ghost ai-toggle" type="button" aria-pressed="false" hidden>已隐藏 0 篇低相关论文,点击展开</button>
+      </div>
+      <div class="panel-row">
+      <details id="trend-panel" class="trend-panel" hidden>
+        <summary class="trend-summary">领域趋势</summary>
+        <div class="trend-body">
+          <p id="trend-status" class="trend-status" hidden></p>
+          <section id="trend-year-block" class="trend-block" hidden>
+            <h3 class="trend-title">发表趋势 · 近 10 年</h3>
+            <p id="trend-year-sub" class="trend-sub"></p>
+            <div id="trend-year-wrap" class="trend-canvas-wrap"><canvas id="trend-year-chart"></canvas></div>
+            <p id="trend-year-fallback" class="trend-fallback" hidden></p>
+          </section>
+          <section id="trend-kw-block" class="trend-block" hidden>
+            <h3 class="trend-title">热点关键词 · 增长最快前 8</h3>
+            <p id="trend-kw-sub" class="trend-sub"></p>
+            <div id="trend-kw-wrap" class="trend-canvas-wrap"><canvas id="trend-kw-chart"></canvas></div>
+            <p id="trend-kw-fallback" class="trend-fallback" hidden></p>
+            <ol id="trend-kw-list" class="trend-kw-list" role="list"></ol>
+          </section>
+          <p id="trend-note" class="trend-note" hidden></p>
+          <button id="trend-retry" class="btn-ghost trend-retry" type="button" hidden>重新统计</button>
+        </div>
+      </details>
+      <details id="clue-panel" class="trend-panel clue-panel" hidden>
+        <summary class="trend-summary">创新线索</summary>
+        <div class="trend-body">
+          <p id="clue-status" class="trend-status" hidden></p>
+          <ol id="clue-list" class="clue-list" role="list"></ol>
+          <p id="clue-note" class="trend-note" hidden>线索基于 OpenAlex 的标题与摘要统计,仅供参考。论文少不代表值得做,请自行判断,并与老师或导师确认。</p>
+          <button id="clue-retry" class="btn-ghost trend-retry" type="button" hidden>重新计算</button>
+        </div>
+      </details>
+      </div>
+      <ol id="results" class="results" role="list"></ol>
+      <button id="more-button" class="btn-ghost more-button" type="button" hidden>加载更多</button>
+    </div>
+    <details id="dev-info" class="dev-info" hidden>
+      <summary class="dev-info-summary">开发者信息</summary>
+      <div id="request-urls" class="request-urls"></div>
+    </details>
+  </section>
+</main>
+
+<button id="fav-bar" class="fav-bar" type="button" hidden>已收藏 <span id="fav-bar-count">0</span> 篇</button>
+<div id="fav-scrim" class="fav-scrim" hidden></div>
+<section id="fav-panel" class="fav-panel" role="dialog" aria-modal="true" aria-labelledby="fav-panel-title" hidden>
+  <div id="fav-panel-handle" class="fav-panel-handle" aria-hidden="true"></div>
+  <header class="fav-panel-head">
+    <h2 id="fav-panel-title" class="fav-panel-title">收藏</h2>
+    <p id="fav-storage-hint" class="fav-storage-hint" hidden>刷新页面后收藏会清空</p>
+    <div class="fav-panel-actions">
+      <button id="fav-clear" class="btn-ghost" type="button">清空</button>
+      <button id="fav-close" class="btn-ghost" type="button">关闭</button>
+    </div>
+  </header>
+  <ol id="fav-list" class="fav-list" role="list"></ol>
+  <p id="fav-empty" class="fav-empty" hidden>还没有收藏,点论文卡片右上角的星标即可收藏。</p>
+  <div class="fav-tools">
+    <button id="route-go" class="btn-secondary" type="button" disabled>生成阅读路线</button>
+    <button id="copy-gbt" class="btn-ghost" type="button" hidden>复制 GB/T 7714</button>
+    <button id="copy-bibtex" class="btn-ghost" type="button" hidden>复制 BibTeX</button>
+    <button id="copy-list" class="btn-ghost" type="button" hidden>复制阅读清单</button>
+  </div>
+  <div id="route-box" class="route-box" hidden>
+    <p id="route-tip" class="route-tip" hidden></p>
+    <p id="route-excluded" class="route-excluded" hidden></p>
+    <ol id="route-steps" class="route-steps" role="list"></ol>
+    <p id="route-note" class="route-note"></p>
+  </div>
+</section>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<footer class="colophon">
+  <details id="about-site" class="about">
+    <summary class="about-summary">关于本站</summary>
+    <ul class="about-list">
+      <li>数据来源是 <a href="https://openalex.org/" target="_blank" rel="noopener noreferrer">OpenAlex</a>,均为真实发表的论文,可以点开原文。</li>
+      <li>AI 解读和相关度判断基于论文的标题和摘要,仅供参考。</li>
+      <li>中文文献来自 OpenAlex 收录的部分,不代表知网等数据库的全部结果。</li>
+      <li>没有摘要的论文只依据标题判断,一句话解读也只复述标题的含义。</li>
+      <li>检索通过站点服务端统一调用 OpenAlex,所有用户共用站长的 API key 与每日额度;key 不经过浏览器。</li>
+      <li>撤稿与免费全文信息来自 OpenAlex,可能存在延迟,未标记撤稿不代表一定没有问题。</li>
+      <li>引用格式由程序根据 OpenAlex 数据生成,请在使用前与原文核对。</li>
+      <li>英文作者姓名按数据库原样列出,未转换为标准的『姓大写+名缩写』格式,提交前请核对。</li>
+    </ul>
+  </details>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
